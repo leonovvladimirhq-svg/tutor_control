@@ -1,0 +1,24 @@
+# Секреты — НИКОГДА не коммитим
+.env
+
+# База данных и бэкапы
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+backups/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+
+# IDE / ОС
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+*.log

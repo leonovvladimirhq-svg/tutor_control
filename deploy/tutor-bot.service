@@ -1,0 +1,16 @@
+[Unit]
+Description=Tutor Control Telegram Bot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/tutor_control
+ExecStart=/opt/tutor_control/.venv/bin/python -m bot.main
+Restart=always
+RestartSec=5
+# Файл .env с BOT_TOKEN лежит рядом и читается приложением автоматически
+EnvironmentFile=-/opt/tutor_control/.env
+
+[Install]
+WantedBy=multi-user.target
