@@ -60,13 +60,13 @@ assert valid_time("21.00") == "21:00"
 students = db.list_students()
 keyboards.main_menu()
 keyboards.students_page(students, 0, action="card")
-keyboards.students_page(students, 0, action="del")
+keyboards.students_page(students, 0, action="edit")
 keyboards.student_card(pid, 0)
 keyboards.payment_amounts(pid, 0)
 keyboards.student_back(pid, 0)
 keyboards.payment_confirm(pid, 1500, 0)
 keyboards.manage_menu()
-keyboards.del_student_confirm(pid)
+keyboards.del_student_confirm(pid, 0)
 keyboards.alerts_menu(True)
 keyboards.alerts_menu(False)
 keyboards.history_page(db.list_operations(8, 0), 0, 1)
@@ -76,12 +76,73 @@ keyboards.only_back("main")
 # --- рендер экранов ---
 assert render.main_screen()[0]
 assert render.students_screen(0, action="card")[0]
-assert render.students_screen(0, action="del")[0]
+assert render.students_screen(0, action="edit")[0]
 assert render.student_card_screen(pid, 0)[0]
 assert render.student_card_screen(999999, 0) is None
 assert render.manage_screen()[0]
 assert render.alerts_screen()[0]
 assert render.history_screen(0)[0]
+
+# --- роли и родители (итерация 2) ---
+from bot import access  # noqa: E402
+from bot.config import config  # noqa: E402
+
+# редактирование ученика
+db.update_student_name(pid, "Пётр")
+db.update_student_rate(pid, 1300)
+assert db.get_student(pid)["name"] == "Пётр"
+assert db.get_student(pid)["rate"] == 1300
+
+# привязка родителей (используем не-преподавательские ID)
+PARENT_A, PARENT_B = 111111, 222222
+assert not access.is_teacher(PARENT_A)
+db.add_parent(pid, PARENT_A)
+db.add_parent(pid, PARENT_B)
+db.add_parent(pid, PARENT_A)  # дубль игнорируется
+assert sorted(db.list_parents(pid)) == [PARENT_A, PARENT_B]
+assert db.is_parent_of(PARENT_A, pid)
+assert not db.is_parent_of(PARENT_A, nid)
+assert [s["id"] for s in db.students_for_parent(PARENT_A)] == [pid]
+
+# роли
+assert access.role_of(PARENT_A) == "parent"
+assert access.role_of(config.teacher_ids[0]) == "teacher"
+assert access.role_of(987654321) is None  # посторонний
+
+# статистика для родителя
+paid_sum, paid_count = db.payments_total(pid)
+assert paid_sum == 6000 and paid_count == 1, (paid_sum, paid_count)
+from bot.utils import now  # noqa: E402
+_n = now()
+month_lessons = db.lessons_in_month(pid, _n.year, _n.month)
+assert len(month_lessons) >= 1
+
+# удаление родителя
+db.remove_parent(pid, PARENT_B)
+assert db.list_parents(pid) == [PARENT_A]
+
+# клавиатуры и экраны новой части
+keyboards.manage_menu()
+keyboards.add_student_skip()
+keyboards.student_edit_card(pid, 0)
+keyboards.parents_menu(pid, db.list_parents(pid), 0)
+keyboards.del_student_confirm(pid, 0)
+keyboards.parent_children(db.students_for_parent(PARENT_A))
+keyboards.parent_back()
+keyboards.back_to_edit(pid, 0)
+keyboards.back_to_parents(pid, 0)
+assert render.students_screen(0, action="edit")[0]
+assert render.student_edit_screen(pid, 0)[0]
+assert render.student_edit_screen(999999, 0) is None
+assert render.parents_screen(pid, 0)[0]
+assert render.parent_home_screen(PARENT_A)[0]
+assert render.parent_child_screen(pid, PARENT_A)[0]
+assert render.parent_child_screen(pid, 987654321) is None  # чужой родитель
+
+# каскадное удаление привязок родителей вместе с учеником
+db.delete_student(pid)
+assert db.list_parents(pid) == []
+assert db.students_for_parent(PARENT_A) == []
 
 # пустой список
 for s in db.list_students():

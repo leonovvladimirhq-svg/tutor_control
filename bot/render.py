@@ -9,7 +9,7 @@ from aiogram.types import InlineKeyboardMarkup
 
 from . import db, keyboards
 from .config import config
-from .utils import balance_line, esc, fmt_date, fmt_money
+from .utils import balance_line, esc, fmt_date, fmt_money, now
 
 Screen = tuple[str, InlineKeyboardMarkup]
 
@@ -30,8 +30,8 @@ def students_screen(page: int, *, action: str = "card") -> Screen:
         return text, keyboards.only_back(back)
     if action == "card":
         text = "👤 <b>Выберите ученика</b> — отметить урок или внести оплату:"
-    else:
-        text = "🗑 <b>Выберите ученика для удаления:</b>"
+    else:  # edit
+        text = "👤 <b>Управление учеником</b>\n\nВыберите ученика для редактирования:"
     return text, keyboards.students_page(students, page, action=action)
 
 
@@ -52,6 +52,96 @@ def student_card_screen(student_id: int, page: int) -> Screen | None:
 def manage_screen() -> Screen:
     text = "⚙️ <b>Управление</b>\n\nВыберите действие:"
     return text, keyboards.manage_menu()
+
+
+MONTHS_RU_NOM = [
+    "", "Январь", "Февраль", "Март", "Апрель", "Май", "Июнь",
+    "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь",
+]
+
+
+def student_edit_screen(student_id: int, page: int) -> Screen | None:
+    s = db.get_student(student_id)
+    if s is None:
+        return None
+    parents = db.list_parents(student_id)
+    if parents:
+        parents_str = ", ".join(str(p) for p in parents)
+    else:
+        parents_str = "— не заданы"
+    balance = db.student_balance(student_id)
+    text = (
+        f"👤 <b>{esc(s['name'])}</b>\n"
+        f"Ставка: {fmt_money(s['rate'])}\n"
+        f"Баланс: {balance_line(balance, s['rate'])}\n"
+        f"Родители (Telegram ID): {esc(parents_str)}\n\n"
+        "Что изменить?"
+    )
+    return text, keyboards.student_edit_card(student_id, page)
+
+
+def parents_screen(student_id: int, page: int) -> Screen | None:
+    s = db.get_student(student_id)
+    if s is None:
+        return None
+    parents = db.list_parents(student_id)
+    if parents:
+        lines = "\n".join(f"• <code>{p}</code>" for p in parents)
+    else:
+        lines = "— пока не добавлены"
+    text = (
+        f"👨‍👩‍👦 <b>Родители · {esc(s['name'])}</b>\n\n"
+        f"{lines}\n\n"
+        "Родитель по своему Telegram ID сможет видеть информацию только "
+        "по этому ученику."
+    )
+    return text, keyboards.parents_menu(student_id, parents, page)
+
+
+def parent_home_screen(parent_uid: int) -> Screen:
+    children = db.students_for_parent(parent_uid)
+    text = (
+        "👋 Добрый день! Вас приветствует бот репетитора Аделины.\n"
+        "Он создан для удобного контроля оплат и занятий.\n\n"
+    )
+    if not children:
+        text += "Пока к вашему аккаунту не привязан ни один ученик."
+        return text, keyboards.only_back("noop")
+    text += "Выберите ученика, чтобы посмотреть информацию об оплатах:"
+    return text, keyboards.parent_children(children)
+
+
+def parent_child_screen(student_id: int, parent_uid: int) -> Screen | None:
+    # Проверка принадлежности: ученик обязан быть привязан к этому родителю
+    if not db.is_parent_of(parent_uid, student_id):
+        return None
+    s = db.get_student(student_id)
+    if s is None:
+        return None
+
+    balance = db.student_balance(student_id)
+    paid_sum, paid_count = db.payments_total(student_id)
+    n = now()
+    lessons = db.lessons_in_month(student_id, n.year, n.month)
+    lessons_count = sum(op["quantity"] for op in lessons)
+
+    lines = [
+        f"👤 <b>{esc(s['name'])}</b>",
+        f"Баланс: {balance_line(balance, s['rate'])}",
+        f"Всего внесено оплат: <b>{fmt_money(paid_sum)}</b> ({paid_count} шт.)",
+        "",
+        f"📅 Занятия в {MONTHS_RU_NOM[n.month]} {n.year}: <b>{lessons_count}</b>",
+    ]
+    if lessons:
+        dates = []
+        for op in lessons:
+            mark = fmt_date(op["occurred_on"])
+            if op["quantity"] > 1:
+                mark += f" (×{op['quantity']})"
+            dates.append("• " + mark)
+        lines.append("\n".join(dates))
+    text = "\n".join(lines)
+    return text, keyboards.parent_back()
 
 
 def alerts_screen() -> Screen:

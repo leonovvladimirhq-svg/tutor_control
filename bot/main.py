@@ -12,6 +12,7 @@ from aiogram.fsm.storage.memory import MemoryStorage
 from . import db, scheduler
 from .config import config
 from .handlers import setup_routers
+from .middleware import AccessMiddleware
 
 logging.basicConfig(
     level=logging.INFO,
@@ -28,6 +29,8 @@ async def main() -> None:
         default=DefaultBotProperties(parse_mode=ParseMode.HTML),
     )
     dp = Dispatcher(storage=MemoryStorage())
+    dp.message.outer_middleware(AccessMiddleware())
+    dp.callback_query.outer_middleware(AccessMiddleware())
     dp.include_router(setup_routers())
 
     scheduler.setup(bot)

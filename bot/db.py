@@ -57,6 +57,13 @@ def init_db() -> None:
             created_at  TEXT    NOT NULL
         );
 
+        CREATE TABLE IF NOT EXISTS student_parents (
+            student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+            tg_id      INTEGER NOT NULL,
+            created_at TEXT    NOT NULL,
+            PRIMARY KEY (student_id, tg_id)
+        );
+
         CREATE TABLE IF NOT EXISTS users (
             chat_id    INTEGER PRIMARY KEY,
             created_at TEXT NOT NULL
@@ -106,12 +113,94 @@ def delete_student(student_id: int) -> None:
     c.commit()
 
 
+def update_student_name(student_id: int, name: str) -> None:
+    c = conn()
+    c.execute("UPDATE students SET name = ? WHERE id = ?", (name, student_id))
+    c.commit()
+
+
+def update_student_rate(student_id: int, rate: int) -> None:
+    c = conn()
+    c.execute("UPDATE students SET rate = ? WHERE id = ?", (rate, student_id))
+    c.commit()
+
+
 def student_balance(student_id: int) -> int:
     row = conn().execute(
         "SELECT COALESCE(SUM(amount_rub), 0) AS bal FROM operations WHERE student_id = ?",
         (student_id,),
     ).fetchone()
     return int(row["bal"])
+
+
+# ---------- родители ----------
+
+def add_parent(student_id: int, tg_id: int) -> None:
+    c = conn()
+    c.execute(
+        "INSERT OR IGNORE INTO student_parents (student_id, tg_id, created_at) "
+        "VALUES (?, ?, ?)",
+        (student_id, tg_id, now_iso()),
+    )
+    c.commit()
+
+
+def remove_parent(student_id: int, tg_id: int) -> None:
+    c = conn()
+    c.execute(
+        "DELETE FROM student_parents WHERE student_id = ? AND tg_id = ?",
+        (student_id, tg_id),
+    )
+    c.commit()
+
+
+def list_parents(student_id: int) -> list[int]:
+    rows = conn().execute(
+        "SELECT tg_id FROM student_parents WHERE student_id = ? ORDER BY created_at",
+        (student_id,),
+    ).fetchall()
+    return [r["tg_id"] for r in rows]
+
+
+def students_for_parent(tg_id: int) -> list[sqlite3.Row]:
+    return conn().execute(
+        """SELECT s.* FROM students s
+           JOIN student_parents p ON p.student_id = s.id
+           WHERE p.tg_id = ?
+           ORDER BY s.name COLLATE NOCASE""",
+        (tg_id,),
+    ).fetchall()
+
+
+def is_parent_of(tg_id: int, student_id: int) -> bool:
+    row = conn().execute(
+        "SELECT 1 FROM student_parents WHERE student_id = ? AND tg_id = ?",
+        (student_id, tg_id),
+    ).fetchone()
+    return row is not None
+
+
+# ---------- статистика (для экрана родителя) ----------
+
+def payments_total(student_id: int) -> tuple[int, int]:
+    """Возвращает (сумма всех оплат, количество оплат)."""
+    row = conn().execute(
+        """SELECT COALESCE(SUM(amount_rub), 0) AS s, COUNT(*) AS n
+           FROM operations WHERE student_id = ? AND type = 'payment'""",
+        (student_id,),
+    ).fetchone()
+    return int(row["s"]), int(row["n"])
+
+
+def lessons_in_month(student_id: int, year: int, month: int) -> list[sqlite3.Row]:
+    """Занятия ученика за указанный месяц (по occurred_on), старые сверху."""
+    prefix = f"{year:04d}-{month:02d}"
+    return conn().execute(
+        """SELECT * FROM operations
+           WHERE student_id = ? AND type = 'lesson' AND occurred_on LIKE ?
+           ORDER BY occurred_on, id""",
+        (student_id, prefix + "%"),
+    ).fetchall()
 
 
 # ---------- операции ----------

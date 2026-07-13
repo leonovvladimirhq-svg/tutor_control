@@ -7,17 +7,24 @@ from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 from .callbacks import (
+    AddStudentSkip,
     AlertCB,
     DelStudentConfirm,
     DelStudentStart,
+    EditField,
     LessonAdd,
     Nav,
     OpDel,
     OpDelConfirm,
+    ParentAdd,
+    ParentChild,
+    ParentDel,
+    ParentsMenu,
     PayConfirm,
     PayStart,
     PaySum,
     StudentCard,
+    StudentEdit,
 )
 from .config import config
 from .utils import fmt_money
@@ -40,9 +47,21 @@ def students_page(
 ) -> InlineKeyboardMarkup:
     """Постраничный список учеников.
 
-    action='card'  -> открыть карточку (Урок/Оплата)
-    action='del'   -> выбрать для удаления (Управление)
+    action='card' -> открыть карточку (Урок/Оплата)
+    action='edit' -> открыть управление учеником (редактирование)
     """
+    # действие -> (фабрика callback ученика, куда листать, куда «Назад»)
+    if action == "edit":
+        nav_to, back_to = "manage_edit", "manage"
+
+        def make_cb(sid: int) -> str:
+            return StudentEdit(id=sid, page=page).pack()
+    else:  # card
+        nav_to, back_to = "students", "main"
+
+        def make_cb(sid: int) -> str:
+            return StudentCard(id=sid, page=page).pack()
+
     per = config.students_per_page
     total = len(students)
     pages = max(1, (total + per - 1) // per)
@@ -51,26 +70,19 @@ def students_page(
 
     kb = InlineKeyboardBuilder()
     for s in chunk:
-        if action == "card":
-            cb = StudentCard(id=s["id"], page=page).pack()
-        else:
-            cb = DelStudentStart(id=s["id"]).pack()
-        kb.button(text=s["name"], callback_data=cb)
+        kb.button(text=s["name"], callback_data=make_cb(s["id"]))
     kb.adjust(2)  # по 2 ученика в ряд
 
     # строка навигации
-    nav: list[InlineKeyboardButton] = []
     if pages > 1:
         prev_page = (page - 1) % pages
         next_page = (page + 1) % pages
-        to = "students" if action == "card" else "manage_del"
-        nav.append(InlineKeyboardButton(text="◀️", callback_data=Nav(to=to, page=prev_page).pack()))
-        nav.append(InlineKeyboardButton(text=f"{page + 1}/{pages}", callback_data=Nav(to="noop").pack()))
-        nav.append(InlineKeyboardButton(text="▶️", callback_data=Nav(to=to, page=next_page).pack()))
-    if nav:
-        kb.row(*nav)
+        kb.row(
+            InlineKeyboardButton(text="◀️", callback_data=Nav(to=nav_to, page=prev_page).pack()),
+            InlineKeyboardButton(text=f"{page + 1}/{pages}", callback_data=Nav(to="noop").pack()),
+            InlineKeyboardButton(text="▶️", callback_data=Nav(to=nav_to, page=next_page).pack()),
+        )
 
-    back_to = "main" if action == "card" else "manage"
     kb.row(back_button(back_to))
     return kb.as_markup()
 
@@ -126,7 +138,7 @@ def payment_confirm(student_id: int, amount: int, page: int) -> InlineKeyboardMa
 def manage_menu() -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
     kb.button(text="➕ Добавить ученика", callback_data=Nav(to="add_student"))
-    kb.button(text="➖ Удалить ученика", callback_data=Nav(to="manage_del", page=0))
+    kb.button(text="👤 Управление учеником", callback_data=Nav(to="manage_edit", page=0))
     kb.button(text="🔔 Алерты", callback_data=Nav(to="alerts"))
     kb.button(text="🕓 История", callback_data=Nav(to="history", page=0))
     kb.adjust(1)
@@ -134,11 +146,74 @@ def manage_menu() -> InlineKeyboardMarkup:
     return kb.as_markup()
 
 
-def del_student_confirm(student_id: int) -> InlineKeyboardMarkup:
+def add_student_skip() -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
-    kb.button(text="🗑 Да, удалить", callback_data=DelStudentConfirm(id=student_id, yes=1))
-    kb.button(text="❌ Нет", callback_data=DelStudentConfirm(id=student_id, yes=0))
+    kb.button(text="⏭ Пропустить", callback_data=AddStudentSkip())
+    return kb.as_markup()
+
+
+def student_edit_card(student_id: int, page: int) -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    kb.button(text="✏️ Изменить имя", callback_data=EditField(id=student_id, field="name", page=page))
+    kb.button(text="💵 Изменить ставку", callback_data=EditField(id=student_id, field="rate", page=page))
+    kb.button(text="👨‍👩‍👦 Родители", callback_data=ParentsMenu(id=student_id, page=page))
+    kb.button(text="🗑 Удалить ученика", callback_data=DelStudentStart(id=student_id, page=page))
+    kb.adjust(2, 1, 1)
+    kb.row(back_button("manage_edit", page))
+    return kb.as_markup()
+
+
+def parents_menu(student_id: int, parent_ids: list[int], page: int) -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    kb.button(text="➕ Добавить родителя", callback_data=ParentAdd(id=student_id, page=page))
+    kb.adjust(1)
+    for pid in parent_ids:
+        kb.row(
+            InlineKeyboardButton(
+                text=f"➖ Удалить {pid}",
+                callback_data=ParentDel(id=student_id, tg_id=pid, page=page).pack(),
+            )
+        )
+    kb.row(
+        InlineKeyboardButton(
+            text="⬅️ К ученику",
+            callback_data=StudentEdit(id=student_id, page=page).pack(),
+        )
+    )
+    return kb.as_markup()
+
+
+def del_student_confirm(student_id: int, page: int) -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    kb.button(text="🗑 Да, удалить", callback_data=DelStudentConfirm(id=student_id, yes=1, page=page))
+    kb.button(text="❌ Нет", callback_data=DelStudentConfirm(id=student_id, yes=0, page=page))
     kb.adjust(2)
+    return kb.as_markup()
+
+
+def parent_children(students: list[sqlite3.Row]) -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    for s in students:
+        kb.button(text=f"📘 {s['name']}", callback_data=ParentChild(id=s["id"]))
+    kb.adjust(1)
+    return kb.as_markup()
+
+
+def parent_back() -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    kb.button(text="⬅️ Назад", callback_data=Nav(to="parent_home"))
+    return kb.as_markup()
+
+
+def back_to_edit(student_id: int, page: int) -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    kb.button(text="⬅️ Отмена", callback_data=StudentEdit(id=student_id, page=page))
+    return kb.as_markup()
+
+
+def back_to_parents(student_id: int, page: int) -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    kb.button(text="⬅️ Отмена", callback_data=ParentsMenu(id=student_id, page=page))
     return kb.as_markup()
 
 

@@ -44,15 +44,58 @@ class PayConfirm(CallbackData, prefix="payok"):
     page: int = 0
 
 
+class StudentEdit(CallbackData, prefix="stued"):
+    """Открыть карточку управления учеником."""
+    id: int
+    page: int = 0
+
+
+class EditField(CallbackData, prefix="edfld"):
+    """Начать редактирование поля ученика. field: name|rate."""
+    id: int
+    field: str
+    page: int = 0
+
+
+class ParentsMenu(CallbackData, prefix="parents"):
+    """Подменю управления родителями ученика."""
+    id: int
+    page: int = 0
+
+
+class ParentAdd(CallbackData, prefix="paradd"):
+    """Начать добавление родителя (ввод Telegram ID)."""
+    id: int
+    page: int = 0
+
+
+class ParentDel(CallbackData, prefix="pardel"):
+    """Удалить родителя ученика."""
+    id: int
+    tg_id: int
+    page: int = 0
+
+
+class AddStudentSkip(CallbackData, prefix="addskip"):
+    """Пропустить шаг ввода родителя при добавлении ученика."""
+
+
+class ParentChild(CallbackData, prefix="pchild"):
+    """Родитель открывает информацию по своему ребёнку."""
+    id: int
+
+
 class DelStudentStart(CallbackData, prefix="delstu"):
     """Запрос на удаление ученика."""
     id: int
+    page: int = 0
 
 
 class DelStudentConfirm(CallbackData, prefix="delstuok"):
     """Подтверждение удаления ученика. yes: 1|0."""
     id: int
     yes: int
+    page: int = 0
 
 
 class OpDel(CallbackData, prefix="opdel"):

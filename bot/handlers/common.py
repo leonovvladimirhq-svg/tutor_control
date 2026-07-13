@@ -58,10 +58,10 @@ async def nav_manage(call: CallbackQuery, state: FSMContext) -> None:
     await call.answer()
 
 
-@router.callback_query(Nav.filter(F.to == "manage_del"))
-async def nav_manage_del(call: CallbackQuery, callback_data: Nav, state: FSMContext) -> None:
+@router.callback_query(Nav.filter(F.to == "manage_edit"))
+async def nav_manage_edit(call: CallbackQuery, callback_data: Nav, state: FSMContext) -> None:
     await state.clear()
-    text, kb = render.students_screen(callback_data.page, action="del")
+    text, kb = render.students_screen(callback_data.page, action="edit")
     await call.message.edit_text(text, reply_markup=kb)
     await call.answer()
 

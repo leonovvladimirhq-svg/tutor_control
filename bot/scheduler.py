@@ -11,6 +11,7 @@ from aiogram import Bot
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
 from . import db
+from .config import config
 from .utils import TZ
 
 log = logging.getLogger(__name__)
@@ -31,10 +32,11 @@ async def _send_alert() -> None:
     st = db.get_settings()
     if not bool(st["alert_enabled"]):
         return
-    for chat_id in db.all_user_ids():
+    # Напоминания получают только преподаватели
+    for chat_id in config.teacher_ids:
         try:
             await _bot.send_message(chat_id, ALERT_TEXT)
-        except Exception as e:  # пользователь заблокировал бота и т.п.
+        except Exception as e:  # преподаватель не запускал бота / заблокировал и т.п.
             log.warning("Не удалось отправить алерт %s: %s", chat_id, e)
 
 

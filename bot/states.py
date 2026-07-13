@@ -7,6 +7,19 @@ from aiogram.fsm.state import State, StatesGroup
 class AddStudent(StatesGroup):
     name = State()
     rate = State()
+    parents = State()
+
+
+class EditStudentName(StatesGroup):
+    value = State()
+
+
+class EditStudentRate(StatesGroup):
+    value = State()
+
+
+class AddParent(StatesGroup):
+    value = State()
 
 
 class ManualPayment(StatesGroup):
