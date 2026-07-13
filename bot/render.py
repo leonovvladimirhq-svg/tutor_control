@@ -100,14 +100,15 @@ def parents_screen(student_id: int, page: int) -> Screen | None:
 
 def parent_home_screen(parent_uid: int) -> Screen:
     children = db.students_for_parent(parent_uid)
-    text = (
-        "👋 Добрый день! Вас приветствует бот репетитора Аделины.\n"
-        "Он создан для удобного контроля оплат и занятий.\n\n"
+    greeting = (
+        "👋 Добрый день! Вас приветствует бот репетитора Аделины. "
+        "Он создан для удобного контроля занятий по английскому языку "
+        "и их оплаты.\n\n"
     )
     if not children:
-        text += "Пока к вашему аккаунту не привязан ни один ученик."
+        text = greeting + "Пока к вашему аккаунту не привязан ни один ученик."
         return text, keyboards.only_back("noop")
-    text += "Выберите ученика, чтобы посмотреть информацию об оплатах:"
+    text = greeting + "Выберите ученика, чтобы посмотреть информацию:"
     return text, keyboards.parent_children(children)
 
 
@@ -125,22 +126,13 @@ def parent_child_screen(student_id: int, parent_uid: int) -> Screen | None:
     lessons = db.lessons_in_month(student_id, n.year, n.month)
     lessons_count = sum(op["quantity"] for op in lessons)
 
-    lines = [
+    text = "\n".join([
         f"👤 <b>{esc(s['name'])}</b>",
         f"Баланс: {balance_line(balance, s['rate'])}",
         f"Всего внесено оплат: <b>{fmt_money(paid_sum)}</b> ({paid_count} шт.)",
         "",
         f"📅 Занятия в {MONTHS_RU_NOM[n.month]} {n.year}: <b>{lessons_count}</b>",
-    ]
-    if lessons:
-        dates = []
-        for op in lessons:
-            mark = fmt_date(op["occurred_on"])
-            if op["quantity"] > 1:
-                mark += f" (×{op['quantity']})"
-            dates.append("• " + mark)
-        lines.append("\n".join(dates))
-    text = "\n".join(lines)
+    ])
     return text, keyboards.parent_back()
 
 
